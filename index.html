@@ -163,6 +163,16 @@ input[type=checkbox]{width:auto}
 .sum-otra{background:none;border:0;color:var(--bl);font-size:.74rem;font-weight:600;cursor:pointer;margin-left:auto;padding:2px 4px}
 .modal-footer{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
 .modal-footer .btn{flex:1 1 auto;min-width:0}
+.pr-lista{max-height:34vh;overflow:auto;border:1px solid var(--br);border-radius:10px}
+.pr-fila{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--br2)}
+.pr-toca{flex:1;min-width:0;display:flex;align-items:center;gap:9px;background:none;border:0;padding:3px 0;font:inherit;color:var(--tx);text-align:left;cursor:pointer}
+.pr-marca{flex:0 0 22px;height:22px;border:2px solid var(--br);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:700}
+.pr-fila.si{background:var(--bl-light)}
+.pr-fila.si .pr-marca{background:var(--bl);border-color:var(--bl);color:#fff}
+.pr-fila.imp{background:var(--am-light)}
+.pr-fila.imp .pr-marca{background:var(--am);border-color:var(--am);color:#fff}
+.pr-fila input.pr-cant{flex:0 0 66px;width:66px;padding:5px 6px}
+.pr-espera{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--sl-light);border:1px solid var(--br);border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:.82rem}
 
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(90px);
   background:var(--tx);color:#fff;padding:12px 20px;border-radius:99px;font-size:.85rem;font-weight:500;
@@ -195,7 +205,7 @@ input[type=checkbox]{width:auto}
 // Mismo contrato que escritorio/web/shim_escritorio.js. Sin dependencias, ES5.
 (function () {
   // Las escrituras las rellena el constructor de la PWA (no tocar a mano esta línea).
-  var ESCRITURAS = ["savePedidos", "actualizarCantidad", "guardarNota", "updatePedido", "eliminarBorrador", "marcarListoParaPedir", "marcarPedidoRealizado", "volverABorrador", "deshacerPedidoRealizado", "repetirGrupo", "repetirUltimo", "actualizarPrecioLinea", "marcarEstadoDia", "quitarEstadoDia", "saveProducto", "deleteProducto", "saveProveedor", "deleteProveedor", "saveAviso", "deleteAviso", "saveLocales", "importarCatalogo", "fusionarProductos", "fusionarProveedores", "arreglarReferencia", "archivarPedidosAntiguos", "encolarWhatsApp", "reclamarWhatsApp", "marcarWhatsApp", "cancelarWhatsApp", "marcarWhatsAppVisto", "guardarRevisionWhatsApp", "guardarAvisosConfig", "probarAvisoWhatsApp"];
+  var ESCRITURAS = ["savePedidos", "actualizarCantidad", "guardarNota", "updatePedido", "eliminarBorrador", "marcarListoParaPedir", "marcarPedidoRealizado", "volverABorrador", "deshacerPedidoRealizado", "repetirGrupo", "repetirUltimo", "actualizarPrecioLinea", "marcarEstadoDia", "quitarEstadoDia", "saveProducto", "deleteProducto", "saveProveedor", "deleteProveedor", "saveAviso", "deleteAviso", "saveLocales", "importarCatalogo", "fusionarProductos", "fusionarProveedores", "arreglarReferencia", "archivarPedidosAntiguos", "encolarWhatsApp", "reclamarWhatsApp", "marcarWhatsApp", "cancelarWhatsApp", "marcarWhatsAppVisto", "marcarPresupuesto", "quitarPresupuesto", "guardarRevisionWhatsApp", "guardarAvisosConfig", "probarAvisoWhatsApp"];
   var CLAVE = 'inteks_conexion_web';
   var RE_URL = /^https:\/\/script\.google\.com\/.+\/exec$/;
 
@@ -372,7 +382,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.11.18.1";</script>
+<script>window.VERSION_PWA = "2026.11.26.1";</script>
 </head>
 <body>
 
@@ -1140,6 +1150,30 @@ input[type=checkbox]{width:auto}
   </div>
 </div>
 
+<!-- MODAL PEDIR PRESUPUESTO -->
+<div class="overlay" id="modal-presu">
+  <div class="modal">
+    <span class="modal-drag"></span>
+    <div class="modal-title" id="pr-titulo">Pedir presupuesto</div>
+    <div class="mb"><label>Local</label><select id="pr-local" onchange="prCambiarLocal()"></select></div>
+    <div class="mb">
+      <label>Toca una vez para incluir, dos para marcar como importante, tres para quitar. La cantidad es opcional.</label>
+      <input type="text" id="pr-buscar" placeholder="Buscar producto" autocomplete="off" oninput="prPintarLista()" style="margin-bottom:6px">
+      <div class="pr-lista" id="pr-lista"></div>
+    </div>
+    <div class="mb">
+      <label id="pr-destino"></label>
+      <textarea id="pr-texto" readonly rows="9" style="width:100%;box-sizing:border-box" placeholder="Marca algún producto para ver el mensaje"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="cerrarModal('modal-presu')">Cancelar</button>
+      <button class="btn btn-outline" id="pr-copiar" onclick="prCopiar()">Copiar</button>
+      <button class="btn btn-outline" id="pr-rev" style="display:none;flex-basis:100%" onclick="prRevision(this)">Enviar a mi jefa</button>
+      <button class="btn btn-wa" id="pr-ok" onclick="prEnviar()">Enviar al proveedor</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL PROVEEDOR -->
 <div class="overlay" id="modal-prov">
   <div class="modal">
@@ -1472,7 +1506,7 @@ function guardarCache(){
     localStorage.setItem(CLAVE_CACHE, JSON.stringify({ t: Date.now(), d: {
       proveedores: APP.proveedores, catalogo: APP.catalogo, borradores: APP.borradores,
       listos: APP.listos, avisos: APP.avisos, skips: APP.skips, locales: APP.locales,
-      tgConfig: _ultTg, archivo: _ultArchivo, whatsapp: APP.whatsapp || {}, revision: APP.revision, avisosConfig: APP.avisosConfig } }));
+      tgConfig: _ultTg, archivo: _ultArchivo, whatsapp: APP.whatsapp || {}, revision: APP.revision, avisosConfig: APP.avisosConfig, presupuestos: APP.presupuestos || [] } }));
   } catch(e){}
 }
 
@@ -1548,6 +1582,7 @@ function ponerDatos(d){
   APP.locales     = d.locales     || [];
   APP.whatsapp    = d.whatsapp    || {};
   APP.revision    = d.revision    || { nombre: '', telefono: '' };
+  APP.presupuestos = d.presupuestos || [];
   APP.avisosConfig = d.avisosConfig || { canal: 'telegram', telefono: '' };
   APP.version = d.version || APP.version || '';
   pintarVersion();
@@ -1906,9 +1941,10 @@ function avisoFallosWhatsApp(){
   const filas = Object.keys(w).filter(k => WA_FALLOS[(w[k] || {}).estado] && w[k].id && !w[k].visto && vistos.indexOf(w[k].id) === -1)
     .map(k => {
       const e = w[k], p = k.split('||');
-      const dest = p[0].indexOf('REV·') === 0
-        ? 'tu jefa (revisión de ' + esc(p[0].slice(4)) + (p[1] ? ' ('+esc(p[1])+')' : '') + ')'
-        : esc(p[0]) + (p[1] ? ' ('+esc(p[1])+')' : '');
+      const loc = p[1] ? ' ('+esc(p[1])+')' : '';
+      const dest = p[0].indexOf('REV·') === 0 ? 'tu jefa (revisión de ' + esc(p[0].slice(4)) + loc + ')'
+        : p[0].indexOf('PRE·') === 0 ? esc(p[0].slice(4)) + loc + ', petición de presupuesto'
+        : esc(p[0]) + loc;
       return `<div class="wa-fallo"><div><b>⚠ WhatsApp a ${dest}:</b> ${esc(WA_FALLOS[e.estado])}${e.detalle ? ' — '+esc(e.detalle) : ''}</div>
         <button class="btn btn-outline btn-sm" onclick="waEntendido(${esc(JSON.stringify(e.id))})">Entendido</button></div>`;
     });
@@ -1934,7 +1970,7 @@ function renderHoy(){
   const conListos = [];
   (APP.listos||[]).forEach(b => { if (conListos.indexOf(b.Proveedor) === -1) conListos.push(b.Proveedor); });
 
-  let html = avisoFallosWhatsApp();
+  let html = avisoFallosWhatsApp() + bloquePresupuestos();
   if (conListos.length){
     html += seccionTitulo('Listos para pedir','preparados, se pueden enviar ya',conListos.length,'');
     html += conListos.map(n => {
@@ -2020,6 +2056,8 @@ function bloquePedido(pref, prov, local, listos, borrs, varios){
           onclick="abrirEnviarPedido('${pj}','${lj}','${k}')">Enviar por WhatsApp</button>` : '')
       : `<button class="btn btn-success btn-block enviar-pedido-btn"
           onclick="abrirEnviarPedido('${pj}','${lj}','${k}')">${telefonoDe(prov) ? 'Enviar pedido' : 'Marcar como pedido'}</button>`)
+    + `<button class="btn btn-outline btn-block presu-btn"
+          onclick="abrirPresupuesto('${pj}','${lj}')">Pedir presupuesto</button>`
     + (revisionTel() ? `<button class="btn btn-outline btn-block revision-btn"
           onclick="enviarARevision('${pj}','${lj}','${k}',this)">Enviar a ${esc(revisionNombre())} para revisar</button>` : '');
   return `<div class="ped-bloque${varios?'':' ped-solo'}">${cab}<div class="ped-cuerpo">${cuerpo}</div></div>`;
@@ -2094,6 +2132,7 @@ function tarjetaProveedor(p, listos, borradores, iso, esHoy, avisoDia){
         <div class="hoy-vacio-btns">
           <button class="btn btn-primary btn-sm" onclick="anotarProveedor('${pj}')">Pedir</button>
           <button class="btn btn-outline btn-sm" onclick="repetirUltimo('${pj}',this)">Repetir último</button>
+          <button class="btn btn-outline btn-sm presu-btn" onclick="abrirPresupuesto('${pj}','')">Presupuesto</button>
           <button class="btn btn-outline btn-sm" onclick="marcarYaPedido('${pj}','${iso}',this)">Ya pedido</button>
           <button class="btn btn-outline btn-sm" onclick="marcarNoPedir('${pj}','${iso}',this)">No pedir nada</button>
         </div></div>`;
@@ -2229,6 +2268,8 @@ function filtrarProds(){
     if (p.Info_Contacto) chips.push(`<span class="chip sl">${esc(p.Info_Contacto)}</span>`);
     let h = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${chips.join('')}</div>`;
     if (p.Notas_Proveedor) h += `<div class="prov-nota" style="margin-top:8px">${esc(p.Notas_Proveedor)}</div>`;
+    h += `<button class="btn btn-outline btn-block presu-btn" style="margin-top:8px"
+      onclick="abrirPresupuesto('${js(prov)}', document.getElementById('a-local').value)">Pedir presupuesto</button>`;
     info.innerHTML = h; info.style.display = 'block';
   } else info.style.display = 'none';
 }
@@ -4453,6 +4494,201 @@ function enviarWhatsAppTarjeta(prov, local, boton){
     boton.disabled = false;
     showToast('No se pudo enviar: ' + ((e && e.message) || e || 'error'), 6000);
   });
+}
+
+// ── Pedir presupuesto: productos sin cantidad obligatoria para que el proveedor lo arme según su mínimo.
+// No es un pedido: no cambia estados ni toca el historial; solo deja apuntado que se espera respuesta.
+let _pr = null;   // { prov, local, tel, marca:{producto: 1 incluido | 2 importante}, cant:{producto: n}, nombres:[] }
+
+// Pura. items = [{producto, cantidad (0 = sin cantidad), importante}]
+function textoPresupuesto(prov, local, items){
+  const o = (APP.locales||[]).find(l => localNombre(l) === local);
+  const dir = o ? localDir(o) : '';
+  const linea = it => '\n- ' + it.producto
+    + (it.cantidad > 0 ? ' × ' + unidadLabel(getUnidad(it.producto, prov), it.cantidad) : '');
+  let txt = 'Buenas, queremos hacer un pedido de estos productos. ¿Nos lo podéis preparar según vuestro '
+    + 'pedido mínimo y pasarnos presupuesto antes de confirmarlo?';
+  if (local) txt += '\n\nLocal: ' + local + (dir ? '\n' + dir : '');
+  const imp = items.filter(it => it.importante), resto = items.filter(it => !it.importante);
+  if (imp.length){
+    txt += '\n\n*Importantes:*' + imp.map(linea).join('');
+    if (resto.length) txt += '\n\n*El resto:*' + resto.map(linea).join('');
+  } else if (resto.length) txt += '\n' + resto.map(linea).join('');
+  return txt + '\n\nNo es un pedido en firme todavía.';
+}
+
+function prElegidos(){
+  return _pr.nombres.filter(n => _pr.marca[n]).map(n => ({
+    producto: n, cantidad: parseInt(_pr.cant[n], 10) || 0, importante: _pr.marca[n] === 2 }));
+}
+
+// Lo ya anotado de ese proveedor y local sale marcado, sin cantidad
+function prPreparar(local){
+  _pr.local = local;
+  const anotados = lineasDe(APP.borradores, _pr.prov, local || '(sin asignar)').map(b => b.Producto);
+  _pr.marca = {}; _pr.cant = {};
+  _pr.nombres = prodsDeProv(_pr.prov).map(p => p.Nombre_Producto);
+  anotados.forEach(n => {
+    if (_pr.nombres.indexOf(n) === -1) _pr.nombres.push(n);
+    _pr.marca[n] = 1;
+  });
+  _pr.nombres.sort((a, b) => a.localeCompare(b, 'es'));
+  prPintarLista();
+  prPintarTexto();
+}
+
+function abrirPresupuesto(prov, local){
+  if (!prov) return;
+  const locales = (APP.locales||[]).map(localNombre).filter(String);
+  const sinAsignar = local === '(sin asignar)';
+  if (sinAsignar) local = '';
+  else if (local && locales.indexOf(local) === -1) locales.push(local);
+  // Sin local indicado: el primero que tenga algo anotado para este proveedor
+  if (!local && !sinAsignar){
+    local = locales.filter(l => lineasDe(APP.borradores, prov, l).length)[0] || locales[0] || '';
+  }
+  const sel = document.getElementById('pr-local');
+  sel.innerHTML = (local ? '' : '<option value="">(sin local)</option>')
+    + locales.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+  sel.value = local;
+  const tel = telefonoDe(prov);
+  _pr = { prov: prov, tel: tel };
+  document.getElementById('pr-titulo').textContent = 'Pedir presupuesto — ' + prov;
+  document.getElementById('pr-destino').textContent = tel ? 'Mensaje para ' + prov + ' (' + tel + ')'
+    : prov + ' no tiene teléfono: copia el texto, mándalo a mano y márcalo como pedido';
+  document.getElementById('pr-ok').textContent = tel ? 'Enviar al proveedor' : 'Marcar presupuesto pedido';
+  document.getElementById('pr-buscar').value = '';
+  const rev = document.getElementById('pr-rev');
+  rev.style.display = revisionTel() ? '' : 'none';
+  rev.textContent = 'Enviar a ' + revisionNombre() + ' para revisar';
+  prPreparar(local);
+  document.getElementById('modal-presu').classList.add('show');
+}
+
+function prCambiarLocal(){ if (_pr) prPreparar(document.getElementById('pr-local').value); }
+
+function prPintarLista(){
+  const q = sinAcentos(document.getElementById('pr-buscar').value.trim());
+  const filas = _pr.nombres.map((n, i) => {
+    if (q && !sinAcentos(n).includes(q)) return '';
+    const m = _pr.marca[n] || 0;
+    return `<div class="pr-fila${m === 2 ? ' imp' : m ? ' si' : ''}">
+      <button type="button" class="pr-toca" onclick="prTocar(${i})">
+        <span class="pr-marca">${m === 2 ? '★' : m ? '✓' : ''}</span><span>${esc(n)}</span></button>
+      ${m ? `<input type="number" class="pr-cant" min="1" placeholder="Cant." value="${esc(_pr.cant[n] || '')}"
+        oninput="prCantidad(${i}, this.value)">` : ''}</div>`;
+  }).join('');
+  document.getElementById('pr-lista').innerHTML = filas
+    || '<div class="combo-vacio">' + (_pr.nombres.length ? 'Sin resultados' : 'Este proveedor no tiene productos en el catálogo') + '</div>';
+}
+
+function prTocar(i){
+  const n = _pr.nombres[i];
+  _pr.marca[n] = ((_pr.marca[n] || 0) + 1) % 3;
+  if (!_pr.marca[n]){ delete _pr.marca[n]; delete _pr.cant[n]; }
+  const caja = document.getElementById('pr-lista'), arriba = caja.scrollTop;
+  prPintarLista();
+  caja.scrollTop = arriba;
+  prPintarTexto();
+}
+
+function prCantidad(i, v){ _pr.cant[_pr.nombres[i]] = v; prPintarTexto(); }
+
+function prPintarTexto(){
+  const items = prElegidos();
+  document.getElementById('pr-texto').value = items.length
+    ? textoPresupuesto(_pr.prov, _pr.local, items) : '';
+  ['pr-ok', 'pr-copiar', 'pr-rev'].forEach(id => { document.getElementById(id).disabled = !items.length; });
+}
+
+function prCopiar(){
+  const t = document.getElementById('pr-texto');
+  const aMano = () => {
+    t.select();
+    try { document.execCommand('copy'); showToast('Texto copiado'); } catch(e){ showToast('Copia el texto a mano'); }
+  };
+  try { navigator.clipboard.writeText(t.value).then(() => showToast('Texto copiado')).catch(aMano); }
+  catch(e){ aMano(); }
+}
+
+// Revisión: la ventana se queda abierta para poder enviarlo después al proveedor
+function prRevision(btn){
+  if (!_pr || !revisionTel() || !prElegidos().length) return;
+  if (!confirm('¿Enviar a ' + revisionNombre() + ' para que lo revise?')) return;
+  btn.disabled = true;
+  const texto = '📝 Para revisar — presupuesto de ' + _pr.prov + (_pr.local ? ' · ' + _pr.local : '')
+    + '\n\n' + document.getElementById('pr-texto').value;
+  Promise.resolve(window.enviarRevisionWhatsApp(_pr.prov, _pr.local, texto))
+    .then(() => { btn.disabled = false; showToast('Enviado a ' + revisionNombre() + ' para revisar', 3500); })
+    .catch(e => { btn.disabled = false; showToast('No se pudo enviar a la revisión: ' + ((e && e.message) || e || 'error'), 6000); });
+}
+
+// El navegador deja el mensaje en la cola; el escritorio sustituye este gancho por el envío directo.
+window.enviarPresupuestoWhatsApp = function(prov, local, texto){
+  return _gs('encolarWhatsApp', { proveedor: prov, local: local, telefono: telefonoDe(prov), texto: texto,
+    idsPedido: [], origen: 'presupuesto' }).then(r => {
+      APP.whatsapp = APP.whatsapp || {};
+      APP.whatsapp['PRE·'+prov+'||'+local] = { id: (r && r.id) || '', estado:'pendiente', detalle:'', hora:'' };
+      return r;
+    });
+};
+
+function prEnviar(){
+  if (!_pr || !prElegidos().length) return;
+  const prov = _pr.prov, local = _pr.local, tel = _pr.tel;
+  const texto = document.getElementById('pr-texto').value;
+  if (!confirm(tel ? '¿Enviar la petición de presupuesto a ' + prov + ' (' + tel + ')?'
+                   : '¿Apuntar que has pedido presupuesto a ' + prov + '?')) return;
+  const btn = document.getElementById('pr-ok');
+  btn.disabled = true;
+  let salio = false;      // si el mensaje ya salió, un fallo posterior no debe invitar a reenviarlo
+  Promise.resolve(tel ? window.enviarPresupuestoWhatsApp(prov, local, texto) : null)
+    .then(() => { salio = !!tel; return _gs('marcarPresupuesto', { proveedor: prov, local: local }); })
+    .then(() => {
+      prQuitarLocal(prov, local);
+      APP.presupuestos.unshift({ proveedor: prov, local: local, ms: Date.now() });
+      cerrarModal('modal-presu'); _pr = null;
+      renderHoy(); guardarCache();
+      showToast(tel ? 'Presupuesto pedido a ' + prov : 'Apuntado: presupuesto pedido a ' + prov, 3500);
+    })
+    .catch(e => {
+      const msg = (e && e.message) || e || 'error';
+      if (salio){
+        cerrarModal('modal-presu'); _pr = null; renderHoy();
+        showToast('El mensaje SÍ salió, pero no se pudo apuntar: ' + msg + '. No lo reenvíes.', 9000);
+      } else {
+        btn.disabled = false;
+        showToast('No se pudo enviar: ' + msg, 7000);
+      }
+    });
+}
+
+function prQuitarLocal(prov, local){
+  APP.presupuestos = (APP.presupuestos || []).filter(x => !(x.proveedor === prov && x.local === local));
+}
+
+function bloquePresupuestos(){
+  return (APP.presupuestos || []).map(x => {
+    const d = new Date(Number(x.ms) || 0), p = n => String(n).padStart(2,'0');
+    const cuando = WA_DIAS[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth()+1) + ' a las ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    const e = (APP.whatsapp || {})['PRE·' + x.proveedor + '||' + x.local];
+    const estado = e && e.estado && e.estado !== 'cancelado' ? ' · ' + etiquetaWhatsApp(e) : '';
+    const pj = js(x.proveedor), lj = js(x.local || '(sin asignar)');
+    return `<div class="pr-espera"><div>💬 <b>${esc(x.proveedor)}</b>${x.local ? ' ('+esc(x.local)+')' : ''}
+        — presupuesto pedido el ${esc(cuando)}${esc(estado)}</div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-outline btn-sm pr-otra" onclick="abrirPresupuesto('${pj}','${lj}')">Volver a pedir</button>
+        <button class="btn btn-outline btn-sm pr-quitar" onclick="quitarPresupuestoHoy('${pj}','${js(x.local)}',this)">Quitar</button>
+      </div></div>`;
+  }).join('');
+}
+
+function quitarPresupuestoHoy(prov, local, btn){
+  if (!confirm('¿Quitar el aviso del presupuesto de ' + prov + '?')) return;
+  btn.disabled = true;
+  _gs('quitarPresupuesto', { proveedor: prov, local: local })
+    .then(() => { prQuitarLocal(prov, local); renderHoy(); guardarCache(); })
+    .catch(e => { btn.disabled = false; showToast('Error: ' + ((e && e.message) || e), 5000); });
 }
 
 function copiarTexto(btn){
