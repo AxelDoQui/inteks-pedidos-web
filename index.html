@@ -2297,7 +2297,8 @@ function buscarProducto(){
       + '<button type="button" onclick="abrirModalProd()">Crear producto</button></div>';
     cont.classList.add('show'); return;
   }
-  cont.innerHTML = lista.slice(0,40).map((p,i) => {
+  // Sin tope: con 40 se quedaban fuera productos sin avisar (las últimas yerbas al buscar «mate»)
+  cont.innerHTML = lista.map((p,i) => {
     const upcs = presentaciones(p.Nombre_Producto, prov).map(x => x.upc);
     const cod = p.Codigo_Proveedor ? `<span class="combo-cod">${esc(p.Codigo_Proveedor)}</span>` : '';
     const caja = upcs.length ? `<span class="combo-meta">${upcs.join(' / ')} u/caja</span>` : '';
