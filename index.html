@@ -163,6 +163,13 @@ input[type=checkbox]{width:auto}
 .sum-otra{background:none;border:0;color:var(--bl);font-size:.74rem;font-weight:600;cursor:pointer;margin-left:auto;padding:2px 4px}
 .modal-footer{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
 .modal-footer .btn{flex:1 1 auto;min-width:0}
+.um-lista{max-height:300px;overflow:auto;border:1px solid var(--br);border-radius:10px;margin-bottom:10px}
+.um-fila{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--br2);font-size:.84rem}
+.um-fila:last-child{border-bottom:0}
+.um-fila>span{flex:1;min-width:0}
+.um-fila small{display:block;color:var(--tx3)}
+.um-form{display:flex;flex-wrap:wrap;gap:8px}
+.um-form>div{flex:1 1 130px;min-width:0}
 .pr-lista{max-height:34vh;overflow:auto;border:1px solid var(--br);border-radius:10px}
 .pr-fila{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--br2)}
 .pr-toca{flex:1;min-width:0;display:flex;align-items:center;gap:9px;background:none;border:0;padding:3px 0;font:inherit;color:var(--tx);text-align:left;cursor:pointer}
@@ -205,7 +212,7 @@ input[type=checkbox]{width:auto}
 // Mismo contrato que escritorio/web/shim_escritorio.js. Sin dependencias, ES5.
 (function () {
   // Las escrituras las rellena el constructor de la PWA (no tocar a mano esta línea).
-  var ESCRITURAS = ["savePedidos", "actualizarCantidad", "guardarNota", "updatePedido", "eliminarBorrador", "marcarListoParaPedir", "marcarPedidoRealizado", "volverABorrador", "deshacerPedidoRealizado", "repetirGrupo", "repetirUltimo", "actualizarPrecioLinea", "marcarEstadoDia", "quitarEstadoDia", "saveProducto", "deleteProducto", "saveProveedor", "deleteProveedor", "saveAviso", "deleteAviso", "saveLocales", "importarCatalogo", "fusionarProductos", "fusionarProveedores", "arreglarReferencia", "archivarPedidosAntiguos", "encolarWhatsApp", "reclamarWhatsApp", "marcarWhatsApp", "cancelarWhatsApp", "marcarWhatsAppVisto", "marcarPresupuesto", "quitarPresupuesto", "guardarRevisionWhatsApp", "guardarAvisosConfig", "probarAvisoWhatsApp"];
+  var ESCRITURAS = ["savePedidos", "actualizarCantidad", "guardarNota", "updatePedido", "eliminarBorrador", "marcarListoParaPedir", "marcarPedidoRealizado", "volverABorrador", "deshacerPedidoRealizado", "repetirGrupo", "repetirUltimo", "actualizarPrecioLinea", "marcarEstadoDia", "quitarEstadoDia", "saveProducto", "deleteProducto", "saveProveedor", "deleteProveedor", "saveAviso", "deleteAviso", "saveLocales", "importarCatalogo", "fusionarProductos", "fusionarProveedores", "arreglarReferencia", "archivarPedidosAntiguos", "encolarWhatsApp", "reclamarWhatsApp", "marcarWhatsApp", "cancelarWhatsApp", "marcarWhatsAppVisto", "marcarPresupuesto", "quitarPresupuesto", "guardarUnidades", "guardarRevisionWhatsApp", "guardarAvisosConfig", "probarAvisoWhatsApp"];
   var CLAVE = 'inteks_conexion_web';
   var RE_URL = /^https:\/\/script\.google\.com\/.+\/exec$/;
 
@@ -382,7 +389,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.11.26.1";</script>
+<script>window.VERSION_PWA = "2026.11.29.2";</script>
 </head>
 <body>
 
@@ -1118,6 +1125,20 @@ button.ped-local-head::after{content:"Plegar ▴";margin-left:auto;font-size:.72
     <button id="api-crear" class="btn btn-primary btn-sm" onclick="crearCodigoApi(this)">Crear código</button>
   </div>
 
+  <div class="card" id="aj-unidades">
+    <div style="font-size:.9rem;font-weight:700;margin-bottom:4px">Unidades de medida</div>
+    <div style="font-size:.78rem;color:var(--tx2);margin-bottom:10px">Unidad base: <b>Unidad</b>. Esta lista sale al editar productos y al pedir. Cambiarla no modifica los productos que ya tienes.</div>
+    <div class="um-lista" id="um-lista"></div>
+    <div class="um-form">
+      <div><label>Unidades que trae</label><input type="number" id="um-factor" min="2" placeholder="Ej: 6" inputmode="numeric"></div>
+      <div><label>Nombre (opcional)</label><input type="text" id="um-nombre" maxlength="40" placeholder="Ej: Display de 6" autocomplete="off"></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-primary" style="flex:1" id="um-ok" onclick="guardarUnidadForm()">Añadir unidad</button>
+      <button class="btn btn-outline" id="um-cancelar" style="display:none" onclick="limpiarUnidadForm()">Cancelar</button>
+    </div>
+  </div>
+
   <div class="card" id="aj-version-card">
     <div style="font-size:.9rem;font-weight:700;margin-bottom:4px">Versión</div>
     <div id="aj-version" style="font-size:.82rem;color:var(--tx2);line-height:1.6"></div>
@@ -1513,7 +1534,7 @@ function guardarCache(){
     localStorage.setItem(CLAVE_CACHE, JSON.stringify({ t: Date.now(), d: {
       proveedores: APP.proveedores, catalogo: APP.catalogo, borradores: APP.borradores,
       listos: APP.listos, avisos: APP.avisos, skips: APP.skips, locales: APP.locales,
-      tgConfig: _ultTg, archivo: _ultArchivo, whatsapp: APP.whatsapp || {}, revision: APP.revision, avisosConfig: APP.avisosConfig, presupuestos: APP.presupuestos || [] } }));
+      tgConfig: _ultTg, archivo: _ultArchivo, whatsapp: APP.whatsapp || {}, revision: APP.revision, avisosConfig: APP.avisosConfig, presupuestos: APP.presupuestos || [], unidades: APP.unidades || [] } }));
   } catch(e){}
 }
 
@@ -1590,6 +1611,8 @@ function ponerDatos(d){
   APP.whatsapp    = d.whatsapp    || {};
   APP.revision    = d.revision    || { nombre: '', telefono: '' };
   APP.presupuestos = d.presupuestos || [];
+  APP.unidades = d.unidades || [];
+  pintarUnidades();
   APP.avisosConfig = d.avisosConfig || { canal: 'telegram', telefono: '' };
   APP.version = d.version || APP.version || '';
   pintarVersion();
@@ -1750,15 +1773,25 @@ function presentaciones(prod, prov){
   return out.sort((a, b) => a.upc - b.upc);
 }
 function opcionesTipo(prod, prov){
+  const propias = presentaciones(prod, prov);
+  const otras = (APP.unidades||[]).filter(u => !propias.some(x => x.upc === u.factor));
   return '<option value="unidades">Unidades</option>'
-    + presentaciones(prod, prov).map(x => `<option value="x${x.upc}">${esc(x.etiqueta)} (×${x.upc})</option>`).join('');
+    + propias.map(x => `<option value="x${x.upc}">${esc(x.etiqueta)} (×${x.upc})</option>`).join('')
+    + (otras.length ? '<optgroup label="Otras unidades">'
+      + otras.map(u => `<option value="x${u.factor}" data-nombre="${esc(u.nombre)}">${esc(u.nombre)} (×${u.factor})</option>`).join('')
+      + '</optgroup>' : '');
 }
 function upcDeTipo(tipo){ return /^x\d+$/.test(String(tipo||'')) ? parseInt(String(tipo).slice(1), 10) : 1; }
-function textoEquivale(prod, prov, tipo, cant){
+// nombre: el de la opción elegida en «Otras unidades» (dos de la lista pueden traer la misma cantidad)
+function nombreElegido(id){
+  const s = document.getElementById(id), o = s && s.options[s.selectedIndex];
+  return (o && o.getAttribute('data-nombre')) || '';
+}
+function textoEquivale(prod, prov, tipo, cant, nombre){
   const upc = upcDeTipo(tipo);
   if (upc <= 1) return '';
   const pr = presentaciones(prod, prov).filter(x => x.upc === upc)[0];
-  const et = pr ? pr.etiqueta : 'Caja';
+  const et = nombre || (pr ? pr.etiqueta : 'Caja');
   return `${cant} × ${et} = ${cant*upc} unidades`;
 }
 function getUnidad(prod, prov){
@@ -2389,7 +2422,7 @@ function actualizarUPCHint(){
   const tipo = document.getElementById('a-tipo').value;
   const cant = parseInt(document.getElementById('a-cant').value)||1;
   const h = document.getElementById('upc-hint');
-  h.textContent = prod ? textoEquivale(prod, prov, tipo, cant) : '';
+  h.textContent = prod ? textoEquivale(prod, prov, tipo, cant, nombreElegido('a-tipo')) : '';
 }
 
 // Desde Hoy: abre Pedir con ese proveedor ya elegido (y el foco listo para buscar el producto)
@@ -2741,7 +2774,7 @@ function actualizarMebHint(){
   const tipo = document.getElementById('meb-tipo').value;
   const cant = parseInt(document.getElementById('meb-cant').value)||1;
   const h = document.getElementById('meb-hint');
-  h.textContent = prod ? textoEquivale(prod, prov, tipo, cant) : '';
+  h.textContent = prod ? textoEquivale(prod, prov, tipo, cant, nombreElegido('meb-tipo')) : '';
 }
 function guardarEdicionBorrador(){
   const id = document.getElementById('meb-id').value;
@@ -3033,6 +3066,11 @@ function addSumEditor(s, padre){
       <label>Proveedor</label>
       <select id="sum-prov-${i}"><option value="">— Selecciona —</option>${opts}</select>
     </div>
+    ${(APP.unidades||[]).length ? `<div class="mb"><label>Elegir unidad de la lista</label>
+      <select id="sum-lista-${i}" onchange="elegirUnidadSum(${i}, this.value)"><option value="">— Escribir a mano —</option>
+      <option value="-1">Unidad suelta</option>
+      ${APP.unidades.map((u, n) => `<option value="${n}"${u.factor === (Number(d.Unidades_Por_Caja)||1) && u.nombre === String(d.Unidad_Proveedor||'') ? ' selected' : ''}>${esc(u.nombre)} = ${u.factor} unidades</option>`).join('')}
+      </select></div>` : ''}
     <div class="fila">
       <div class="h-cod"><label>Código del proveedor</label>
         <input id="sum-cod-${i}" value="${esc(d.Codigo_Proveedor||'')}" placeholder="Ej: CLP-4471" autocomplete="off"></div>
@@ -3074,6 +3112,14 @@ function addSumEditor(s, padre){
   } else cont.appendChild(div);
   const imp = document.getElementById('sum-imp-'+i);
   imp.value = (d.Impuesto !== undefined && d.Impuesto !== '') ? String(Number(d.Impuesto)) : '7';
+  hintSum(i);
+}
+
+function elegirUnidadSum(i, v){
+  if (v === '') return;
+  const u = v === '-1' ? { nombre: '', factor: 1 } : APP.unidades[Number(v)];
+  document.getElementById('sum-upc-'+i).value = u.factor;
+  document.getElementById('sum-uprov-'+i).value = u.nombre;
   hintSum(i);
 }
 
@@ -4712,6 +4758,60 @@ function quitarPresupuestoHoy(prov, local, btn){
   _gs('quitarPresupuesto', { proveedor: prov, local: local })
     .then(() => { prQuitarLocal(prov, local); renderHoy(); guardarCache(); })
     .catch(e => { btn.disabled = false; showToast('Error: ' + ((e && e.message) || e), 5000); });
+}
+
+// ── Unidades de medida (Ajustes) ──
+let _umEditando = -1;
+function pintarUnidades(){
+  const el = document.getElementById('um-lista');
+  if (!el) return;
+  el.innerHTML = (APP.unidades||[]).map((u, i) => `<div class="um-fila">
+      <span><b>${esc(u.nombre)}</b><small>1 × ${esc(u.nombre)} = ${u.factor} × Unidad</small></span>
+      <button class="btn btn-outline btn-sm" onclick="editarUnidad(${i})">Editar</button>
+      <button class="bor-del-btn" onclick="borrarUnidad(${i}, this)">Borrar</button>
+    </div>`).join('') || '<div class="combo-vacio">Todavía no hay unidades</div>';
+}
+function limpiarUnidadForm(){
+  _umEditando = -1;
+  document.getElementById('um-factor').value = '';
+  document.getElementById('um-nombre').value = '';
+  document.getElementById('um-ok').textContent = 'Añadir unidad';
+  document.getElementById('um-cancelar').style.display = 'none';
+}
+function editarUnidad(i){
+  const u = APP.unidades[i];
+  _umEditando = i;
+  document.getElementById('um-factor').value = u.factor;
+  document.getElementById('um-nombre').value = u.nombre;
+  document.getElementById('um-ok').textContent = 'Guardar cambios';
+  document.getElementById('um-cancelar').style.display = '';
+  document.getElementById('um-factor').focus();
+}
+function _guardarUnidades(lista, btn, msg){
+  btn.disabled = true;
+  _gs('guardarUnidades', lista).then(() => {
+    btn.disabled = false;
+    APP.unidades = lista.slice().sort((a, b) => a.factor - b.factor || a.nombre.localeCompare(b.nombre));
+    limpiarUnidadForm(); pintarUnidades(); guardarCache();
+    showToast(msg);
+  }).catch(e => { btn.disabled = false; showToast('No se pudo guardar: ' + ((e && e.message) || e), 6000); });
+}
+function guardarUnidadForm(){
+  const factor = Number(document.getElementById('um-factor').value);
+  if (!(factor >= 2 && Math.floor(factor) === factor)){ showToast('Escribe cuántas unidades trae (2 o más)'); return; }
+  const nombre = document.getElementById('um-nombre').value.trim() || 'Caja de ' + factor + ' uds.';
+  const lista = (APP.unidades||[]).slice();
+  if (lista.some((u, i) => i !== _umEditando && u.nombre.toLowerCase() === nombre.toLowerCase())){
+    showToast('Ya hay una unidad llamada «' + nombre + '»'); return;
+  }
+  if (_umEditando >= 0) lista[_umEditando] = { nombre: nombre, factor: factor };
+  else lista.push({ nombre: nombre, factor: factor });
+  _guardarUnidades(lista, document.getElementById('um-ok'), 'Unidad guardada');
+}
+function borrarUnidad(i, btn){
+  const u = APP.unidades[i];
+  if (!confirm('¿Borrar «' + u.nombre + '» de la lista? Los productos no cambian.')) return;
+  _guardarUnidades(APP.unidades.filter((x, n) => n !== i), btn, 'Unidad borrada');
 }
 
 function copiarTexto(btn){
