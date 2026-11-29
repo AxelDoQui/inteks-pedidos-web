@@ -389,7 +389,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.11.29.2";</script>
+<script>window.VERSION_PWA = "2026.11.29.3";</script>
 </head>
 <body>
 
@@ -2929,12 +2929,25 @@ function impParseCsv(texto){
   const cab = filas[0].map(x => x.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
   const col = (...ns) => { for (const n of ns){ const i = cab.findIndex(x => x.indexOf(n) === 0); if (i !== -1) return i; } return -1; };
   const iC = col('ref', 'cod'), iN = col('nombre', 'producto', 'descrip'), iU = col('unidades', 'uds', 'caja');
+  // Opcionales: «Caja de 12=12 | Caja de 24=24», y lo ya revisado (seguro / dudoso / nuevo + a qué producto)
+  const iP = col('presentaciones'), iR = col('revision'), iI = col('id_producto'), iT = col('tipo_unidad');
   if (iN === -1) return [];
-  return filas.slice(1).map(r => ({
-    codigo: iC === -1 ? '' : String(r[iC]||'').trim(),
-    nombre: String(r[iN]||'').trim(),
-    unidades: Math.max(1, parseInt(iU === -1 ? 1 : r[iU], 10) || 1)
-  })).filter(x => x.nombre);
+  return filas.slice(1).map(r => {
+    const x = {
+      codigo: iC === -1 ? '' : String(r[iC]||'').trim(),
+      nombre: String(r[iN]||'').trim(),
+      unidades: Math.max(1, parseInt(iU === -1 ? 1 : r[iU], 10) || 1)
+    };
+    if (iP !== -1) x.presentaciones = String(r[iP]||'').split('|').map(t => t.split('='))
+      .filter(a => a.length === 2 && parseInt(a[1], 10) > 1)
+      .map(a => ({ nombre: a[0].trim(), unidades: parseInt(a[1], 10) }));
+    if (iT !== -1 && String(r[iT]||'').trim()) x.tipo = String(r[iT]).trim();
+    if (iR !== -1){
+      x.revision = String(r[iR]||'').trim().toLowerCase();
+      x.ids = iI === -1 ? [] : String(r[iI]||'').trim().split(' ').filter(Boolean);
+    }
+    return x;
+  }).filter(x => x.nombre);
 }
 // Propone con qué producto de la app coincide cada uno del catálogo
 function impEmparejar(items, catalogo, proveedor){
@@ -2950,7 +2963,17 @@ function impEmparejar(items, catalogo, proveedor){
     if (top && (top.p.suministros||[]).some(s => dn(s.Proveedor) === dn(proveedor) && s.Codigo_Proveedor && s.Codigo_Proveedor === it.codigo)){
       estado = 'ya'; accion = 'unir'; id = top.id;
     }
-    return Object.assign({}, it, { cands: cands.map(c => ({ id: c.id, nombre: c.nombre, score: c.score })), estado, accion, idProducto: id });
+    let lista = cands.map(c => ({ id: c.id, nombre: c.nombre, score: c.score }));
+    // Archivo ya revisado: manda la revisión; lo dudoso no se importa hasta que se elija
+    if (it.revision){
+      const marcados = (it.ids||[]).map(i => (catalogo||[]).find(p => p.ID_Producto === i)).filter(Boolean)
+        .map(p => ({ id: p.ID_Producto, nombre: p.Nombre_Producto, score: null }));
+      lista = marcados.concat(lista.filter(c => !marcados.some(m => m.id === c.id)));
+      if (it.revision === 'nuevo'){ estado = 'nuevo'; accion = 'nuevo'; id = ''; }
+      else if (it.revision === 'seguro' && marcados.length){ estado = 'seguro'; accion = 'unir'; id = marcados[0].id; }
+      else { estado = 'revisar'; accion = 'saltar'; id = ''; }
+    }
+    return Object.assign({}, it, { cands: lista, estado, accion, idProducto: id });
   });
 }
 
@@ -2986,10 +3009,11 @@ function impPintar(){
   document.getElementById('imp-filtros').innerHTML = filtros.map(([k, t]) =>
     `<button class="filtro-btn${_imp.filtro===k?' on':''}" onclick="impFiltrar('${k}')">${t} (${k==='todos'?F.length:n(k)})</button>`).join('');
   document.getElementById('imp-lista').innerHTML = F.map((x, i) => !ver(x) ? '' : `<div class="imp-fila">
-    <div class="imp-n"><b>${esc(x.nombre)}</b><span>${esc(x.codigo)} · caja de ${x.unidades}</span></div>
+    <div class="imp-n"><b>${esc(x.nombre)}</b><span>${esc(x.codigo)}${x.codigo ? ' · ' : ''}${x.presentaciones
+      ? esc(x.presentaciones.map(p => p.nombre).join(' / ') || 'solo por unidad') : 'caja de ' + x.unidades}</span></div>
     <select onchange="impElegir(${i}, this.value)">
       <option value="nuevo"${x.accion==='nuevo'?' selected':''}>➕ Crear producto nuevo</option>
-      ${x.cands.map(c => `<option value="u:${esc(c.id)}"${x.accion==='unir'&&x.idProducto===c.id?' selected':''}>🔗 Unir con: ${esc(c.nombre)} (${Math.round(c.score*100)} %)</option>`).join('')}
+      ${x.cands.map(c => `<option value="u:${esc(c.id)}"${x.accion==='unir'&&x.idProducto===c.id?' selected':''}>🔗 Unir con: ${esc(c.nombre)} (${c.score === null ? 'revisado' : Math.round(c.score*100) + ' %'})</option>`).join('')}
       <option value="saltar"${x.accion==='saltar'?' selected':''}>⏭ No importar</option>
     </select></div>`).join('');
   const hacen = F.filter(x => x.accion !== 'saltar').length;
@@ -3009,7 +3033,8 @@ function impConfirmar(btn){
   const prov = document.getElementById('imp-prov').value.trim();
   if (!prov){ showToast('Falta el proveedor'); return; }
   const items = _imp.filas.filter(x => x.accion !== 'saltar')
-    .map(x => ({ codigo: x.codigo, nombre: x.nombre, unidades: x.unidades, accion: x.accion, idProducto: x.idProducto }));
+    .map(x => Object.assign({ codigo: x.codigo, nombre: x.nombre, unidades: x.unidades, accion: x.accion, idProducto: x.idProducto },
+      x.presentaciones ? { presentaciones: x.presentaciones } : {}, x.tipo ? { tipo: x.tipo } : {}));
   if (!items.length) return;
   btn.disabled = true; btn.textContent = 'Importando…';
   google.script.run
