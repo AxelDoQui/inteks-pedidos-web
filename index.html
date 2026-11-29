@@ -463,6 +463,13 @@ input[type=checkbox]{width:auto}
 .ped-local-nom::before{content:"📍";margin-right:5px;font-size:.78rem}
 .ped-local-n{font-size:.71rem;color:var(--tx3);white-space:nowrap}
 .ped-cuerpo{padding:12px 14px}
+button.ped-local-head{width:100%;font:inherit;text-align:left;cursor:pointer;border-width:0 0 1px}
+button.ped-local-head::after{content:"Plegar ▴";margin-left:auto;font-size:.72rem;font-weight:600;color:var(--bl);white-space:nowrap}
+.ped-bloque.plegado button.ped-local-head::after{content:"Ver ▾"}
+.ped-bloque.plegado>.ped-cuerpo{display:none}
+.ped-solo>button.ped-local-head{margin-bottom:8px;border:1px solid var(--br);border-radius:var(--r3)}
+.ped-solo.plegado>button.ped-local-head{margin-bottom:0}
+.ped-bloque.listo.ped-solo>button.ped-local-head{border-color:#86efac}
 .ped-nota{margin-top:11px}
 .ped-nota label{display:block;font-size:.73rem;font-weight:600;color:var(--tx2);margin-bottom:4px}
 .ped-solo{border:none;border-radius:0;margin-bottom:0;background:none}
@@ -2010,15 +2017,30 @@ function renderHoy(){
   el.innerHTML = html;
 }
 
+// Pedidos plegados (proveedor||local): preferencia de este dispositivo, para que uno largo no tape el resto.
+const _plegados = new Set((() => { try { return JSON.parse(localStorage.getItem('pedidos_plegados') || '[]'); } catch(e){ return []; } })());
+function plegarPedido(clave){
+  const si = !_plegados.has(clave);
+  if (si) _plegados.add(clave); else _plegados.delete(clave);
+  try { localStorage.setItem('pedidos_plegados', JSON.stringify([..._plegados])); } catch(e){}
+  // El mismo pedido puede estar pintado en Hoy y en Pedir
+  document.querySelectorAll('[data-pleg]').forEach(b => {
+    if (b.dataset.pleg !== clave) return;
+    b.setAttribute('aria-expanded', String(!si));
+    b.parentNode.classList.toggle('plegado', si);
+  });
+}
+
 // Un local, un pedido. Si está listo se manda y se confirma; si todavía
 // son borradores se arma aquí mismo, sin pasar por la pestaña Armar.
 function bloquePedido(pref, prov, local, listos, borrs, varios){
   const pj = js(prov), lj = js(local);
   const n = listos.length || borrs.length;
-  const cab = varios
-    ? `<div class="ped-local-head"><span class="ped-local-nom">${esc(local)}</span>
-        <span class="ped-local-n">${n} ítem${n>1?'s':''}${listos.length?' · listo':''}</span></div>`
-    : '';
+  const clave = prov+'||'+local;
+  const plegado = _plegados.has(clave) ? ' plegado' : '';
+  const cab = `<button type="button" class="ped-local-head" data-pleg="${esc(clave)}"
+      aria-expanded="${!plegado}" onclick="plegarPedido(this.dataset.pleg)"><span class="ped-local-nom">${esc(local)}</span>
+      <span class="ped-local-n">${n} ítem${n>1?'s':''}${listos.length?' · listo':''}</span></button>`;
 
   if (listos.length){
     const cuerpo = listos.map(b => `
@@ -2036,7 +2058,7 @@ function bloquePedido(pref, prov, local, listos, borrs, varios){
            <button class="confirmar-btn" onclick="confirmarHoy('${pj}','${lj}',this)">${vieneAlLocal(prov) ? 'Confirmar — ya vino el proveedor' : 'Confirmar — pedido realizado'}</button>
            <button class="btn btn-outline btn-sm" onclick="devolverABorrador('${pj}','${lj}',this)" title="Si te faltó algo">Volver a borrador</button>
          </div>`;
-    return `<div class="ped-bloque listo${varios?'':' ped-solo'}">${cab}<div class="ped-cuerpo">${cuerpo}</div></div>`;
+    return `<div class="ped-bloque listo${varios?'':' ped-solo'}${plegado}">${cab}<div class="ped-cuerpo">${cuerpo}</div></div>`;
   }
 
   const k = clavePL(pref, prov, local);
@@ -2060,7 +2082,7 @@ function bloquePedido(pref, prov, local, listos, borrs, varios){
           onclick="abrirPresupuesto('${pj}','${lj}')">Pedir presupuesto</button>`
     + (revisionTel() ? `<button class="btn btn-outline btn-block revision-btn"
           onclick="enviarARevision('${pj}','${lj}','${k}',this)">Enviar a ${esc(revisionNombre())} para revisar</button>` : '');
-  return `<div class="ped-bloque${varios?'':' ped-solo'}">${cab}<div class="ped-cuerpo">${cuerpo}</div></div>`;
+  return `<div class="ped-bloque${varios?'':' ped-solo'}${plegado}">${cab}<div class="ped-cuerpo">${cuerpo}</div></div>`;
 }
 
 // Franja verde con lo ya resuelto del día. Es lo que ve la otra persona al
