@@ -389,7 +389,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.11.29.3";</script>
+<script>window.VERSION_PWA = "2026.12.01.1";</script>
 </head>
 <body>
 
@@ -871,7 +871,7 @@ button.ped-local-head::after{content:"Plegar ▴";margin-left:auto;font-size:.72
       <div>
         <label>Cantidad</label>
         <div class="cant-row">
-          <input type="number" id="a-cant" class="cant-num" min="1" value="1" oninput="actualizarUPCHint()">
+          <input type="number" id="a-cant" class="cant-num" min="1" value="1" oninput="actualizarUPCHint()" onkeydown="teclaCantidad(event)">
           <select id="a-tipo" class="cant-tipo" onchange="actualizarUPCHint()">
             <option value="unidades">Unidades</option>
           </select>
@@ -1198,6 +1198,27 @@ button.ped-local-head::after{content:"Plegar ▴";margin-left:auto;font-size:.72
       <button class="btn btn-outline" id="pr-copiar" onclick="prCopiar()">Copiar</button>
       <button class="btn btn-outline" id="pr-rev" style="display:none;flex-basis:100%" onclick="prRevision(this)">Enviar a mi jefa</button>
       <button class="btn btn-wa" id="pr-ok" onclick="prEnviar()">Enviar al proveedor</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL AVISAR QUE NO SE PIDE NADA -->
+<div class="overlay" id="modal-sinpedido">
+  <div class="modal">
+    <span class="modal-drag"></span>
+    <div class="modal-title" id="sp-titulo">Avisar al proveedor</div>
+    <div class="mb">
+      <label id="sp-destino"></label>
+      <textarea id="sp-texto" readonly rows="3" style="width:100%;box-sizing:border-box"></textarea>
+    </div>
+    <div class="mb">
+      <label>O programarlo para otra hora</label>
+      <div style="display:flex;gap:8px"><input type="date" id="sp-dia" style="flex:1;min-width:0"><input type="time" id="sp-hora" style="flex:1;min-width:0"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="cerrarModal('modal-sinpedido')">No avisar</button>
+      <button class="btn btn-outline" id="sp-prog" onclick="spEnviar(true)">Programar aviso</button>
+      <button class="btn btn-wa" id="sp-ok" onclick="spEnviar(false)">Avisar ahora</button>
     </div>
   </div>
 </div>
@@ -1984,6 +2005,7 @@ function avisoFallosWhatsApp(){
       const loc = p[1] ? ' ('+esc(p[1])+')' : '';
       const dest = p[0].indexOf('REV·') === 0 ? 'tu jefa (revisión de ' + esc(p[0].slice(4)) + loc + ')'
         : p[0].indexOf('PRE·') === 0 ? esc(p[0].slice(4)) + loc + ', petición de presupuesto'
+        : p[0].indexOf('SIN·') === 0 ? esc(p[0].slice(4)) + ', aviso de que hoy no se pide'
         : esc(p[0]) + loc;
       return `<div class="wa-fallo"><div><b>⚠ WhatsApp a ${dest}:</b> ${esc(WA_FALLOS[e.estado])}${e.detalle ? ' — '+esc(e.detalle) : ''}</div>
         <button class="btn btn-outline btn-sm" onclick="waEntendido(${esc(JSON.stringify(e.id))})">Entendido</button></div>`;
@@ -2128,6 +2150,9 @@ function bloqueResueltos(provs, iso, cuando){
       <span class="res-nom">${esc(p.Nombre)}</span>
       <span class="res-tag ${ped?"res-ped":"res-no"}">${ped?"Ya pedido":"No se pide nada"}</span>
       ${e.hora?`<span class="res-hora">marcado a las ${esc(e.hora)}</span>`:""}
+      ${(() => { const a = !ped && estadoSinPedido(p.Nombre);
+        return a ? `<span class="res-hora">${esc(etiquetaWhatsApp(a))}</span>${a.estado === 'pendiente' && a.id
+          ? `<button class="res-undo" onclick="cancelarAvisoSinPedido('${js(p.Nombre)}',this)">Cancelar aviso</button>` : ''}` : ''; })()}
       <button class="res-undo" onclick="deshacerNoPedir('${js(p.Nombre)}','${iso}',this)">Deshacer</button>
     </div>`;
   }).join("");
@@ -2218,9 +2243,99 @@ function _marcarEstado(prov, iso, tipo, btn, msg){
       APP.skips = APP.skips || {};
       APP.skips[prov+'||'+iso] = (r && r.estado) ? r.estado : { tipo:tipo, hora:'' };
       renderHoy(); renderAlertaBanner(); showToast(msg);
+      if (tipo === 'skip') ofrecerAvisoSinPedido(prov, iso);
     })
     .withFailureHandler(e => { btn.disabled = false; showToast('Error: '+e.message); })
     .marcarEstadoDia(prov, iso, tipo);
+}
+
+// ── Avisar al proveedor de que no se le pide nada: siempre se pregunta, nunca sale solo ──
+const _SP = 'SIN·';
+let _sp = null;      // { prov, iso, tel }
+function _diaTexto(iso, base){
+  const f = s => new Date(s + 'T12:00:00'), dias = Math.round((f(iso) - f(base)) / 86400000);
+  if (dias === 0) return 'hoy';
+  if (dias === 1) return 'mañana';
+  const d = f(iso);
+  return 'el ' + WA_DIAS[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth()+1);
+}
+// Pura. iso = día que no se pide; envio = día en que sale el mensaje (para decir «hoy» o «mañana» con acierto)
+function textoSinPedido(iso, envio){
+  return 'Buenas, ' + _diaTexto(iso, envio) + ' no vamos a hacer pedido. Gracias.';
+}
+function estadoSinPedido(prov){
+  const e = (APP.whatsapp || {})[_SP + prov + '||'];
+  return (e && e.estado && e.estado !== 'cancelado') ? e : null;
+}
+function ofrecerAvisoSinPedido(prov, iso){
+  const tel = telefonoDe(prov);
+  if (!tel) return;
+  const e = estadoSinPedido(prov);
+  if (e && (e.estado === 'pendiente' || e.estado === 'enviando' || e.estado === 'enviado')) return;
+  _sp = { prov: prov, iso: iso, tel: tel };
+  const hoy = new Date(), hoyIso = fechaISO(hoy);
+  document.getElementById('sp-titulo').textContent = 'Avisar a ' + prov;
+  document.getElementById('sp-destino').textContent = 'Mensaje para ' + prov + ' (' + tel + ')';
+  document.getElementById('sp-texto').value = textoSinPedido(iso, hoyIso);
+  // Hora propuesta: la próxima hora en punto; si ya es tarde, mañana a las 08:00
+  let sug = new Date(hoy.getTime() + 3600000); sug.setMinutes(0, 0, 0);
+  if (fechaISO(sug) !== hoyIso){ sug = new Date(hoy); sug.setDate(sug.getDate()+1); sug.setHours(8, 0, 0, 0); }
+  const dia = document.getElementById('sp-dia');
+  dia.min = hoyIso; dia.value = fechaISO(sug);
+  document.getElementById('sp-hora').value = ('0'+sug.getHours()).slice(-2) + ':' + ('0'+sug.getMinutes()).slice(-2);
+  ['sp-ok', 'sp-prog'].forEach(id => { document.getElementById(id).disabled = false; });
+  document.getElementById('modal-sinpedido').classList.add('show');
+}
+
+// El navegador deja el mensaje en la cola; el escritorio sustituye este gancho por el envío directo (solo «ahora»).
+window.enviarSinPedidoWhatsApp = function(prov, texto){
+  return _gs('encolarWhatsApp', { proveedor: prov, local: '', telefono: telefonoDe(prov), texto: texto,
+    idsPedido: [], origen: 'sinpedido' }).then(r => {
+      APP.whatsapp = APP.whatsapp || {};
+      APP.whatsapp[_SP + prov + '||'] = { id: (r && r.id) || '', estado: 'pendiente', detalle: '', hora: '' };
+      return r;
+    });
+};
+
+function spEnviar(programar){
+  if (!_sp) return;
+  const prov = _sp.prov, iso = _sp.iso, hoyIso = fechaISO(new Date());
+  let envio = hoyIso, prog = '';
+  if (programar){
+    envio = document.getElementById('sp-dia').value;
+    const hora = document.getElementById('sp-hora').value;
+    const f = waProgFecha(envio + ' ' + hora);
+    if (!f){ showToast('Elige el día y la hora'); return; }
+    if (f.getTime() < Date.now()){ showToast('Esa hora ya pasó: elige una futura'); return; }
+    prog = envio + ' ' + hora;
+  }
+  const texto = textoSinPedido(iso, envio);
+  const cuando = programar ? 'para el ' + WA_DIAS[waProgFecha(prog).getDay()] + ' ' + waProgFecha(prog).getDate() + '/' + (waProgFecha(prog).getMonth()+1) + ' a las ' + prog.slice(11) : 'ahora';
+  if (!confirm('¿Avisar a ' + prov + ' (' + _sp.tel + ') ' + cuando + '?\n\n' + texto)) return;
+  ['sp-ok', 'sp-prog'].forEach(id => { document.getElementById(id).disabled = true; });
+  const envia = programar
+    ? _gs('encolarWhatsApp', { proveedor: prov, local: '', telefono: _sp.tel, texto: texto, idsPedido: [], origen: 'sinpedido', programadoPara: prog })
+        .then(r => { APP.whatsapp = APP.whatsapp || {};
+          APP.whatsapp[_SP + prov + '||'] = { id: (r && r.id) || '', estado: 'pendiente', detalle: '', hora: '', programadoPara: prog }; })
+    : Promise.resolve(window.enviarSinPedidoWhatsApp(prov, texto));
+  envia.then(() => {
+    cerrarModal('modal-sinpedido'); _sp = null;
+    renderHoy();
+    showToast(programar ? 'Aviso programado para ' + prov : 'Aviso enviado a ' + prov, 3500);
+  }).catch(e => {
+    ['sp-ok', 'sp-prog'].forEach(id => { document.getElementById(id).disabled = false; });
+    showToast('No se pudo avisar: ' + ((e && e.message) || e || 'error'), 6000);
+  });
+}
+
+// Un aviso programado que aún no salió se cancela solo si deshaces el «no pedir»
+function cancelarAvisoSinPedido(prov, btn){
+  const e = estadoSinPedido(prov);
+  if (!e || !e.id) return Promise.resolve();
+  return _gs('cancelarWhatsApp', e.id).then(() => {
+    APP.whatsapp[_SP + prov + '||'] = Object.assign({}, e, { estado: 'cancelado', detalle: 'Cancelado' });
+    renderHoy();
+  }).catch(er => { if (btn) btn.disabled = false; showToast('No se pudo cancelar el aviso: ' + ((er && er.message) || er), 6000); });
 }
 
 function deshacerNoPedir(prov, iso, btn){
@@ -2229,6 +2344,9 @@ function deshacerNoPedir(prov, iso, btn){
     .withSuccessHandler(() => {
       if (APP.skips) delete APP.skips[prov+'||'+iso];
       renderHoy(); renderAlertaBanner(); showToast('Deshecho');
+      const a = estadoSinPedido(prov);
+      if (a && a.estado === 'pendiente') cancelarAvisoSinPedido(prov);
+      else if (a && a.estado === 'enviado') showToast('Deshecho. Ojo: a ' + prov + ' ya se le había avisado', 6000);
     })
     .withFailureHandler(e => { btn.disabled = false; showToast('Error: '+e.message); })
     .quitarEstadoDia(prov, iso);
@@ -2363,6 +2481,9 @@ function buscarProducto(){
       <span class="combo-extra">${caja}${pre}</span></div>`;
   }).join('');
   cont.classList.add('show');
+  // La primera opción sale marcada: es la que elige Enter, y ↑↓ se mueven desde ahí
+  _prodMarcado = 0;
+  cont.querySelector('.combo-item').classList.add('on');
 }
 
 function elegirProducto(nombre){
@@ -2371,6 +2492,15 @@ function elegirProducto(nombre){
   document.getElementById('a-prod-x').style.display = '';
   cerrarListaProducto();
   onProdChange();
+  // El foco pasa a la cantidad (seleccionada) para teclearla y dar Enter
+  const c = document.getElementById('a-cant');
+  if (c){ c.focus(); c.select(); }
+}
+// Enter en la cantidad = «Añadir al pedido»
+function teclaCantidad(e){
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  anyadirALista();
 }
 function limpiarProducto(){
   document.getElementById('a-prod').value = '';
@@ -2465,6 +2595,7 @@ function anyadirALista(){
   }
 
   const btn = document.getElementById('btn-anyadir');
+  if (btn.disabled) return;          // un segundo Enter mientras guarda no duplica la línea
   btn.disabled = true;
   google.script.run
     .withSuccessHandler(r => {
