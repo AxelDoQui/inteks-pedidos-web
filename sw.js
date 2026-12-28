@@ -1,6 +1,6 @@
 // Service worker de InTeks Pedidos (PWA). El constructor sustituye los marcadores de las dos
 // líneas siguientes (versión y lista de archivos a precachear).
-var VERSION = "PWA-2026.12.28.4-5081dfe2";
+var VERSION = "PWA-2026.12.28.6-c80eb5b9";
 var ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png", "icono-maskable-512.png"];
 var PREFIJO = 'inteks-pwa-';
 var CACHE = PREFIJO + VERSION;

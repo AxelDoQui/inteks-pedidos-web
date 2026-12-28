@@ -406,7 +406,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.12.28.4";</script>
+<script>window.VERSION_PWA = "2026.12.28.6";</script>
 </head>
 <body>
 
@@ -586,16 +586,6 @@ button.ped-local-head::after{content:"Plegar ▴";margin-left:auto;font-size:.72
   display:flex;flex-direction:column;gap:9px;align-items:center}
 .combo-vacio button{border:1px solid var(--bl-mid);background:var(--bl-light);color:var(--bld);
   border-radius:var(--r3);padding:6px 14px;font-size:.78rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif}
-.lista-pend{background:var(--gn-light);border:1px solid var(--gn-mid);border-radius:var(--r2);
-  padding:13px 15px;margin-top:14px}
-.lista-pend-tit{font-size:.78rem;font-weight:700;color:#15803d;text-transform:uppercase;
-  letter-spacing:.4px;margin-bottom:9px}
-.lista-pend-item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:.84rem;
-  border-bottom:1px solid rgba(22,163,74,.12)}
-.lista-pend-item:last-of-type{border-bottom:none}
-.lista-pend-item .nom{flex:1;min-width:0;font-weight:500}
-.lista-pend-x{border:none;background:rgba(220,38,38,.1);color:var(--rd);width:22px;height:22px;
-  border-radius:50%;cursor:pointer;font-size:.9rem;line-height:1;flex-shrink:0;font-family:inherit}
 
 /* ── ARMAR ── */
 .vista-toggle{display:flex;gap:6px;margin-bottom:14px}
@@ -901,15 +891,6 @@ button.ped-local-head::after{content:"Plegar ▴";margin-left:auto;font-size:.72
       <select id="a-local"></select>
     </div>
     <button class="btn btn-primary btn-block" id="btn-anyadir" onclick="anyadirALista()">Añadir al pedido</button>
-
-    <div class="lista-pend" id="anotar-lista-wrap" style="display:none">
-      <div class="lista-pend-tit" id="anotar-lista-tit"></div>
-      <div id="anotar-lista-items"></div>
-      <div style="display:flex;gap:8px;margin-top:12px">
-        <button class="btn btn-success" style="flex:1" id="btn-guardar-todos" onclick="guardarTodos()">Guardar la lista pendiente</button>
-        <button class="btn btn-outline btn-sm" onclick="limpiarListaAnotar()">Vaciar</button>
-      </div>
-    </div>
   </div>
 </div>
 <div class="anotar-pedidos">
@@ -1461,7 +1442,6 @@ const APP = { proveedores:[], productos:[], catalogo:[], borradores:[], listos:[
 const DIAS_SEM   = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
 const DIAS_LISTA = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
 
-let _anotarLista = [];
 let _vistaArmar  = 'proveedor';
 let _verArchivo  = false;
 let _catSinPrecio = false;
@@ -1469,7 +1449,6 @@ let _genProv = '', _genLocal = '', _genItems = [], _genEnviado = {};
 let _avHoras = [], _avModo = 'dias', _tgHoras = [];
 let _prodMarcado = -1;
 let _sumSeq = 0, _sumQuitar = [];
-const CLAVE_LISTA = 'inteks_lista_pendiente';
 
 // Ignora acentos y mayúsculas al comparar
 function sinAcentos(t){
@@ -1636,7 +1615,6 @@ function fallaCarga(e){
   box.classList.add('show');
 }
 
-let _listaCargada = false;
 function ponerDatos(d){
   APP.proveedores = d.proveedores || [];
   APP.catalogo    = d.catalogo    || [];
@@ -1668,7 +1646,6 @@ function volcar(d, deCache){
     return;
   }
   ponerDatos(d);
-  if (!_listaCargada){ _listaCargada = true; cargarListaAnotar(); }
   renderAll();
   if (!deCache) guardarCache();
 }
@@ -2624,61 +2601,6 @@ function anyadirALista(){
     })
     .withFailureHandler(e => { btn.disabled = false; showToast('Error: '+e.message); })
     .savePedidos([{ Proveedor:prov, Producto:prod, Cantidad:cantReal, Local_Destino:loc }]);
-}
-
-// La lista pendiente se guarda en el dispositivo: si se bloquea el móvil
-// o se recarga la página, no se pierde lo anotado
-function guardarListaAnotar(){
-  try { localStorage.setItem(CLAVE_LISTA, JSON.stringify(_anotarLista)); } catch(e){}
-}
-function cargarListaAnotar(){
-  try {
-    const raw = localStorage.getItem(CLAVE_LISTA);
-    if (raw){ const a = JSON.parse(raw); if (Array.isArray(a)) _anotarLista = a; }
-  } catch(e){ _anotarLista = []; }
-  renderAnotarLista();
-  if (_anotarLista.length)
-    showToast(`Recuperada tu lista de ${_anotarLista.length} producto${_anotarLista.length>1?'s':''}`, 3500);
-}
-function quitarDeListaAnotar(i){ _anotarLista.splice(i,1); guardarListaAnotar(); renderAnotarLista(); }
-function limpiarListaAnotar(){ _anotarLista = []; guardarListaAnotar(); renderAnotarLista(); }
-
-function renderAnotarLista(){
-  const wrap = document.getElementById('anotar-lista-wrap');
-  if (!wrap) return;
-  if (!_anotarLista.length){ wrap.style.display = 'none'; return; }
-  wrap.style.display = 'block';
-  document.getElementById('anotar-lista-tit').textContent =
-    `Lista pendiente (${_anotarLista.length} ítem${_anotarLista.length>1?'s':''})`;
-  document.getElementById('anotar-lista-items').innerHTML = _anotarLista.map((it,i) => `
-    <div class="lista-pend-item">
-      <span class="nom">${esc(it.Producto)}</span>
-      <span class="chip" style="font-size:.7rem">${esc(it._etiqueta||it.Cantidad)}</span>
-      <span class="local-chip">${esc(it.Local_Destino)}</span>
-      <button class="lista-pend-x" onclick="quitarDeListaAnotar(${i})">×</button>
-    </div>`).join('');
-}
-
-function guardarTodos(){
-  if (!_anotarLista.length) return;
-  const btn = document.getElementById('btn-guardar-todos');
-  btn.disabled = true; btn.textContent = 'Guardando…';
-  google.script.run
-    .withSuccessHandler(r => {
-      btn.disabled = false; btn.textContent = 'Guardar la lista pendiente';
-      if (!r || !r.ok){ showToast('Error al guardar'); return; }
-      const n = _anotarLista.length;
-      _anotarLista = []; guardarListaAnotar();
-      showToast(`${n} borrador${n>1?'es':''} guardado${n>1?'s':''}`);
-      recargarPedidos();
-    })
-    .withFailureHandler(e => {
-      btn.disabled = false; btn.textContent = 'Guardar la lista pendiente';
-      showToast('Error: '+e.message);
-    })
-    .savePedidos(_anotarLista.map(it => ({
-      Proveedor:it.Proveedor, Producto:it.Producto,
-      Cantidad:it.Cantidad, Local_Destino:it.Local_Destino })));
 }
 
 // ════════════════════════════════════════════════════════════
@@ -4351,6 +4273,9 @@ function telefonoDe(prov){
   const m = txt.match(/\+?\d[\d\s().-]{7,}/);
   if (!m) return '';
   let n = m[0].replace(/[^\d+]/g, '');
+  // Dos números seguidos en el mismo campo: solo el primero
+  const dos = n.match(/^((\+34|0034|34)?[6-9]\d{8})(?=(\+34|0034|34)?[6-9]\d{8})/);
+  if (dos) n = dos[1];
   if (n.indexOf('+') === 0) return n.slice(1);
   if (n.length === 9) return '34' + n;          // España: falta el prefijo
   if (n.indexOf('00') === 0) return n.slice(2);
