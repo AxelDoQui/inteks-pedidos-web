@@ -1,6 +1,6 @@
 // Service worker de InTeks Pedidos (PWA). El constructor sustituye los marcadores de las dos
 // líneas siguientes (versión y lista de archivos a precachear).
-var VERSION = "PWA-2026.12.28.2-3b0d9c0f";
+var VERSION = "PWA-2026.12.28.4-5081dfe2";
 var ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png", "icono-maskable-512.png"];
 var PREFIJO = 'inteks-pwa-';
 var CACHE = PREFIJO + VERSION;
@@ -9,7 +9,10 @@ function absoluta(ruta) { return new URL(ruta, self.registration.scope).href; }
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
-    caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); })
+    caches.open(CACHE).then(function (c) {
+      // «reload»: saltarse la copia del navegador (GitHub Pages la da por buena 10 min)
+      return c.addAll(ARCHIVOS.map(function (a) { return new Request(a, { cache: 'reload' }); }));
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 
