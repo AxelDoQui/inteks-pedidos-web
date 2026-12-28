@@ -334,6 +334,8 @@ input[type=checkbox]{width:auto}
   function esEscritura(fn) { return ESCRITURAS.indexOf(fn) !== -1; }
   function nuevoIdOp() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
 
+  var dudosas = {};   // escrituras sin respuesta: al repetirlas viajan con el mismo idOp y no se duplican
+
   function llamar(fn, args) {
     var con = leerConexion();
     if (!con) return Promise.reject(new Error('Sin conexión configurada'));
@@ -342,21 +344,36 @@ input[type=checkbox]{width:auto}
       return Promise.reject(new Error('Sin conexión: no se puede guardar'));
     }
     var cuerpo = { token: con.t, fn: fn, args: args };
-    if (escritura) { cuerpo.idOp = nuevoIdOp(); cuerpo.hora = Date.now(); }
-    return fetch(con.u, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(cuerpo)
-    }).then(function (r) { return r.json(); }).then(function (res) {
+    var clave = fn + JSON.stringify(args);
+    if (escritura) {
+      var previa = dudosas[clave];
+      cuerpo.idOp = previa ? previa.idOp : nuevoIdOp();
+      cuerpo.hora = previa ? previa.hora : Date.now();
+    }
+    function pedir() {
+      return fetch(con.u, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(cuerpo)
+      }).then(function (r) { return r.json(); });
+    }
+    // Una escritura sin respuesta se reintenta una vez: con el mismo idOp no se aplica dos veces.
+    var envio = !escritura ? pedir() : pedir().catch(function () {
+      return new Promise(function (ya) { setTimeout(ya, 1500); }).then(pedir);
+    });
+    return envio.then(function (res) {
       barraSinRed(false);
+      delete dudosas[clave];
       if (res && res.ok) return res.resultado;
       if (res && res.codigo === 'TOKEN') mostrarConexion('La clave ya no es válida');
       throw new Error((res && res.msg) || 'Error desconocido');
     }, function () {
       // Fallo de red (fetch o lectura del JSON): solo lectura hasta que vuelva.
       barraSinRed(true);
-      throw new Error('Sin conexión');
+      if (!escritura) throw new Error('Sin conexión');
+      dudosas[clave] = { idOp: cuerpo.idOp, hora: cuerpo.hora };
+      throw new Error('Sin conexión: no sé si se guardó. Si lo repites no se duplicará.');
     });
   }
 
@@ -389,7 +406,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.12.01.1";</script>
+<script>window.VERSION_PWA = "2026.12.28.2";</script>
 </head>
 <body>
 
