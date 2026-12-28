@@ -406,7 +406,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.12.28.6";</script>
+<script>window.VERSION_PWA = "2026.12.28.7";</script>
 </head>
 <body>
 
@@ -1513,16 +1513,17 @@ function arrancarApp(){
         _deCache = false;
         if (_vigilante){ clearTimeout(_vigilante); _vigilante = null; }
         // 'whatsapp' y 'revision' pueden faltar (copia antigua o servidor sin ellas): cuentan como vacías
-        const val = (o, k) => (o[k] === undefined && k === 'whatsapp') ? {} : (o[k] === undefined && k === 'revision') ? { nombre: '', telefono: '' } : (o[k] === undefined && k === 'avisosConfig') ? { canal: 'telegram', telefono: '' } : o[k];
+        const val = (o, k) => (o[k] === undefined && (k === 'presupuestos' || k === 'unidades')) ? [] : (o[k] === undefined && k === 'whatsapp') ? {} : (o[k] === undefined && k === 'revision') ? { nombre: '', telefono: '' } : (o[k] === undefined && k === 'avisosConfig') ? { canal: 'telegram', telefono: '' } : o[k];
         const igual = k => JSON.stringify(val(d, k)) === JSON.stringify(val(previo.d, k));
-        const fijo = ['proveedores','catalogo','avisos','locales','tgConfig','archivo','revision','avisosConfig'].every(igual);
-        const movil = ['borradores','listos','skips','whatsapp'].every(igual);
+        const fijo = ['proveedores','catalogo','avisos','locales','tgConfig','archivo','revision','avisosConfig','unidades'].every(igual);
+        const movil = ['borradores','listos','skips','whatsapp','presupuestos'].every(igual);
         if (fijo && movil) return;                      // nada nuevo
         if (fijo){                                      // solo se movieron pedidos
           APP.borradores = d.borradores || [];
           APP.listos     = d.listos     || [];
           APP.skips      = d.skips      || {};
           APP.whatsapp   = d.whatsapp   || {};
+          APP.presupuestos = d.presupuestos || [];
           renderHoy(); renderBorradores(); renderArmar();
           renderAlertaBanner(); actualizarBadges();
           guardarCache();
@@ -2792,7 +2793,7 @@ function renderBorradores(){
       <span class="local-chip">${esc(b.Local_Destino)}</span>
       <span class="chip">×${b.Cantidad}</span>
       <div style="display:flex;gap:5px">
-        <button class="btn-ghost" onclick='editarBorrador(${JSON.stringify(b).replace(/'/g,"&#39;").replace(/"/g,"&quot;")})'>Editar</button>
+        <button class="btn-ghost" onclick='editarBorrador(${esc(JSON.stringify(b)).replace(/'/g,'&#39;')})'>Editar</button>
         <button class="bor-del-btn" onclick="elimBorrador('${js(b.ID_Pedido)}',this)">Eliminar</button>
       </div></div>`;
   }).join('');
@@ -2907,7 +2908,7 @@ function filtrarCatalogo(){
     const porProv = Object.keys(mejorDe).map(k => mejorDe[k]);
     const nProvs = new Set(sums.map(x => x.Proveedor)).size;
     const ahorro = porProv.length > 1 ? porProv[porProv.length-1].Precio_Coste - barato.Precio_Coste : 0;
-    const pj = JSON.stringify(p).replace(/'/g,'&#39;').replace(/"/g,'&quot;');
+    const pj = esc(JSON.stringify(p)).replace(/'/g,'&#39;');
 
     const filas = sums.length ? sums.map(x => {
       const mejor = barato && x.ID_Suministro === barato.ID_Suministro && porProv.length > 1;
@@ -3373,7 +3374,7 @@ function renderProveedores(){
     const dias = [p.Dias_Pedido?'Pedido: '+p.Dias_Pedido:'', p.Dias_Entrega?'Entrega: '+p.Dias_Entrega:'']
                  .filter(Boolean).join(' · ');
     const nProd = prodsDeProv(p.Nombre).length;
-    const pj = JSON.stringify(p).replace(/'/g,'&#39;').replace(/"/g,'&quot;');
+    const pj = esc(JSON.stringify(p)).replace(/'/g,'&#39;');
     return `<div class="prov-row">
       <div class="prov-avatar">${esc(av)}</div>
       <div class="prov-info">
@@ -3479,7 +3480,7 @@ function renderHistorial(){
       const u = getUnidad(l.Producto, g.Proveedor);
       const sinP = !Number(l.Precio_Unit);
       const imp = Number(l.Impuesto_Pct) ? ' · IGIC '+Number(l.Impuesto_Pct)+'%' : '';
-      const lj = JSON.stringify(l).replace(/'/g,'&#39;').replace(/"/g,'&quot;');
+      const lj = esc(JSON.stringify(l)).replace(/'/g,'&#39;');
       return `<div class="hist-linea">
         <span class="hist-linea-prod">${esc(l.Producto)}</span>
         <span class="chip am" style="font-size:.65rem;padding:1px 7px">×${l.Cantidad} ${esc(u.toLowerCase())}</span>
@@ -3595,7 +3596,8 @@ function abrirModalPrecio(linea, proveedor){
   document.getElementById('mprecio-upc').value = upc;
   document.getElementById('mprecio-valor').value = Number(linea.Precio_Unit) || '';
   document.getElementById('mprecio-tipo').value = 'unidad';
-  const imp = Number(linea.Impuesto_Pct) || (f?Number(f.Impuesto):0) || 7;
+  // El 0 % es un IGIC válido: solo se propone el 7 si no hay de dónde sacarlo
+  const imp = Number(linea.Precio_Unit) ? Number(linea.Impuesto_Pct)||0 : (f && f.ID_Suministro ? Number(f.Impuesto)||0 : 7);
   document.getElementById('mprecio-impuesto').value = String(imp);
   document.getElementById('mprecio-ficha').checked = true;
   document.getElementById('mprecio-inc').checked = false;
@@ -3707,7 +3709,7 @@ function renderAvisos(){
     const cuando = a.Fecha
       ? `<span class="av-fecha-chip">${esc(formatearFecha(a.Fecha))}</span>`
       : `<span>${a.Dias ? esc(a.Dias.split(',').map(d => d.trim().slice(0,3)).join(' · ')) : 'Todos los días'}</span>`;
-    const aj = JSON.stringify(a).replace(/'/g,'&#39;').replace(/"/g,'&quot;');
+    const aj = esc(JSON.stringify(a)).replace(/'/g,'&#39;');
     return `<div class="av-item${a.Activo?'':' off'}">
       <div class="av-item-info">
         <div class="av-item-txt">${esc(a.Texto)}</div>
@@ -4182,8 +4184,19 @@ function renderGenProductos(){
       ${it.local?`<span class="local-chip">${esc(it.local)}</span>`:''}
       <div class="qty-ctrl">
         <input type="number" min="1" value="${it.cantidad}"
-          onchange="_genItems[${i}].cantidad=Math.max(1,parseInt(this.value)||1);actualizarTexto()">
+          onchange="genCantidad(${i}, this.value)">
       </div></div>`).join('');
+}
+
+// La cantidad cambiada aquí se guarda en el pedido: si no, el historial diría otra cosa
+function genCantidad(i, v){
+  const it = _genItems[i], antes = it.cantidad, n = Math.max(1, parseInt(v)||1);
+  const b = (APP.listos||[]).find(x => x.ID_Pedido === it.pedidoId);
+  const poner = c => { it.cantidad = c; if (b) b.Cantidad = c; actualizarTexto(); renderHoy(); guardarCache(); };
+  poner(n);
+  const fallo = () => { poner(antes); renderGenProductos(); showToast('No se pudo guardar la cantidad — se ha deshecho', 4000); };
+  google.script.run.withSuccessHandler(r => { if (r && r.ok === false) fallo(); })
+    .withFailureHandler(fallo).actualizarCantidad(it.pedidoId, n);
 }
 
 function actualizarDirPreview(){
@@ -4493,7 +4506,20 @@ function cancelarWhatsAppTarjeta(prov, local, boton){
 // ── Repintado del estado mientras haya envíos en curso ──
 // El estado solo cambia en el servidor: se relee cada 15 s mientras haya algún
 // envío en cola/enviando/programado; se para solo y se pausa con la pestaña oculta.
-let _waTimer = null;
+let _waTimer = null, _waEn = 0;
+// Cada 15 s si algo está saliendo; para un envío programado se espera a su hora (mirando cada 5 min)
+function waEspera(){
+  let min = 300000;
+  Object.keys(APP.whatsapp || {}).forEach(k => {
+    const e = APP.whatsapp[k] || {};
+    if (e.estado === 'enviando') min = Math.min(min, 15000);
+    else if (e.estado === 'pendiente'){
+      const f = e.programadoPara ? waProgFecha(e.programadoPara) : null;
+      min = Math.min(min, Math.max(15000, f ? f.getTime() - Date.now() : 0));
+    }
+  });
+  return min;
+}
 function waHayActivos(){
   return Object.keys(APP.whatsapp || {}).some(k => {
     const s = (APP.whatsapp[k] || {}).estado;
@@ -4501,7 +4527,13 @@ function waHayActivos(){
   });
 }
 function waVigilar(){
-  if (_waTimer || document.hidden || !waHayActivos()) return;
+  if (document.hidden || !waHayActivos()) return;
+  const ms = window._waRepintaMs || waEspera(), en = Date.now() + ms;
+  if (_waTimer){
+    if (_waEn <= en) return;      // ya hay una consulta antes
+    clearTimeout(_waTimer);
+  }
+  _waEn = en;
   _waTimer = setTimeout(() => {
     _waTimer = null;
     if (document.hidden) return;
@@ -4516,7 +4548,7 @@ function waVigilar(){
       })
       .withFailureHandler(() => waVigilar())
       .getAppData();
-  }, window._waRepintaMs || 15000);
+  }, ms);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) waVigilar(); });
 
