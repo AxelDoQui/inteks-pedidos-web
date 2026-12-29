@@ -212,7 +212,7 @@ input[type=checkbox]{width:auto}
 // Mismo contrato que escritorio/web/shim_escritorio.js. Sin dependencias, ES5.
 (function () {
   // Las escrituras las rellena el constructor de la PWA (no tocar a mano esta línea).
-  var ESCRITURAS = ["savePedidos", "actualizarCantidad", "guardarNota", "updatePedido", "eliminarBorrador", "marcarListoParaPedir", "marcarPedidoRealizado", "volverABorrador", "deshacerPedidoRealizado", "repetirGrupo", "repetirUltimo", "actualizarPrecioLinea", "marcarEstadoDia", "quitarEstadoDia", "saveProducto", "deleteProducto", "saveProveedor", "deleteProveedor", "saveAviso", "deleteAviso", "saveLocales", "importarCatalogo", "fusionarProductos", "fusionarProveedores", "arreglarReferencia", "archivarPedidosAntiguos", "encolarWhatsApp", "reclamarWhatsApp", "marcarWhatsApp", "cancelarWhatsApp", "marcarWhatsAppVisto", "marcarPresupuesto", "quitarPresupuesto", "guardarUnidades", "guardarRevisionWhatsApp", "guardarAvisosConfig", "probarAvisoWhatsApp"];
+  var ESCRITURAS = ["savePedidos", "actualizarCantidad", "guardarNota", "updatePedido", "eliminarBorrador", "marcarListoParaPedir", "marcarPedidoRealizado", "volverABorrador", "deshacerPedidoRealizado", "repetirGrupo", "repetirUltimo", "actualizarPrecioLinea", "marcarEstadoDia", "quitarEstadoDia", "cambiarDiaSemana", "quitarCambioDia", "saveProducto", "deleteProducto", "saveProveedor", "deleteProveedor", "saveAviso", "deleteAviso", "saveLocales", "importarCatalogo", "fusionarProductos", "fusionarProveedores", "arreglarReferencia", "archivarPedidosAntiguos", "encolarWhatsApp", "reclamarWhatsApp", "marcarWhatsApp", "cancelarWhatsApp", "marcarWhatsAppVisto", "marcarPresupuesto", "quitarPresupuesto", "guardarUnidades", "guardarRevisionWhatsApp", "guardarAvisosConfig", "probarAvisoWhatsApp"];
   var CLAVE = 'inteks_conexion_web';
   var RE_URL = /^https:\/\/script\.google\.com\/.+\/exec$/;
 
@@ -406,7 +406,7 @@ input[type=checkbox]{width:auto}
 })();
 
 </script>
-<script>window.VERSION_PWA = "2026.12.28.7";</script>
+<script>window.VERSION_PWA = "2026.12.29.1";</script>
 </head>
 <body>
 
@@ -1157,6 +1157,24 @@ button.ped-local-head::after{content:"Plegar ▴";margin-left:auto;font-size:.72
   </div>
 </div>
 
+<!-- MODAL CAMBIAR EL DÍA DE ESTA SEMANA -->
+<div class="overlay" id="modal-cambio-dia">
+  <div class="modal">
+    <span class="modal-drag"></span>
+    <div class="modal-title" id="cd-titulo">Cambiar día</div>
+    <div class="mb">
+      <label for="cd-pedido">Día que se hace el pedido</label><input type="date" id="cd-pedido">
+      <label for="cd-recoge">Día que recogen (opcional)</label><input type="date" id="cd-recoge">
+      <label for="cd-hora">Hora del recordatorio</label><input type="time" id="cd-hora" value="09:00">
+      <p>Solo cambia esa semana. La siguiente vuelve a sus días de siempre.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="cerrarModal('modal-cambio-dia')">Cancelar</button>
+      <button class="btn btn-primary" id="cd-ok" onclick="guardarCambioDia(this)">Guardar</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL ENVIAR PEDIDO (vista previa) -->
 <div class="overlay" id="modal-enviar-pedido">
   <div class="modal">
@@ -1513,15 +1531,16 @@ function arrancarApp(){
         _deCache = false;
         if (_vigilante){ clearTimeout(_vigilante); _vigilante = null; }
         // 'whatsapp' y 'revision' pueden faltar (copia antigua o servidor sin ellas): cuentan como vacías
-        const val = (o, k) => (o[k] === undefined && (k === 'presupuestos' || k === 'unidades')) ? [] : (o[k] === undefined && k === 'whatsapp') ? {} : (o[k] === undefined && k === 'revision') ? { nombre: '', telefono: '' } : (o[k] === undefined && k === 'avisosConfig') ? { canal: 'telegram', telefono: '' } : o[k];
+        const val = (o, k) => (o[k] === undefined && (k === 'presupuestos' || k === 'unidades' || k === 'cambios')) ? [] : (o[k] === undefined && k === 'whatsapp') ? {} : (o[k] === undefined && k === 'revision') ? { nombre: '', telefono: '' } : (o[k] === undefined && k === 'avisosConfig') ? { canal: 'telegram', telefono: '' } : o[k];
         const igual = k => JSON.stringify(val(d, k)) === JSON.stringify(val(previo.d, k));
         const fijo = ['proveedores','catalogo','avisos','locales','tgConfig','archivo','revision','avisosConfig','unidades'].every(igual);
-        const movil = ['borradores','listos','skips','whatsapp','presupuestos'].every(igual);
+        const movil = ['borradores','listos','skips','whatsapp','presupuestos','cambios'].every(igual);
         if (fijo && movil) return;                      // nada nuevo
         if (fijo){                                      // solo se movieron pedidos
           APP.borradores = d.borradores || [];
           APP.listos     = d.listos     || [];
           APP.skips      = d.skips      || {};
+          APP.cambios    = d.cambios    || [];
           APP.whatsapp   = d.whatsapp   || {};
           APP.presupuestos = d.presupuestos || [];
           renderHoy(); renderBorradores(); renderArmar();
@@ -1551,7 +1570,7 @@ function guardarCache(){
   try {
     localStorage.setItem(CLAVE_CACHE, JSON.stringify({ t: Date.now(), d: {
       proveedores: APP.proveedores, catalogo: APP.catalogo, borradores: APP.borradores,
-      listos: APP.listos, avisos: APP.avisos, skips: APP.skips, locales: APP.locales,
+      listos: APP.listos, avisos: APP.avisos, skips: APP.skips, cambios: APP.cambios || [], locales: APP.locales,
       tgConfig: _ultTg, archivo: _ultArchivo, whatsapp: APP.whatsapp || {}, revision: APP.revision, avisosConfig: APP.avisosConfig, presupuestos: APP.presupuestos || [], unidades: APP.unidades || [] } }));
   } catch(e){}
 }
@@ -1624,6 +1643,7 @@ function ponerDatos(d){
   APP.listos      = d.listos      || [];
   APP.avisos      = d.avisos      || [];
   APP.skips       = d.skips       || {};
+  APP.cambios     = d.cambios     || [];
   APP.locales     = d.locales     || [];
   APP.whatsapp    = d.whatsapp    || {};
   APP.revision    = d.revision    || { nombre: '', telefono: '' };
@@ -1662,6 +1682,7 @@ function recargarPedidos(cb){
         APP.borradores = d.borradores || [];
         APP.listos     = d.listos     || [];
         APP.skips      = d.skips      || {};
+        APP.cambios    = d.cambios    || [];
       }
       renderHoy();
       renderBorradores();
@@ -1857,6 +1878,62 @@ function normDia(s){ return sinAcentos(s).trim(); }
 function proveedorTocaDia(p, dia){
   return String(p.Dias_Pedido||'').split(',').map(normDia).indexOf(normDia(dia)) !== -1;
 }
+// El cambio de día de una semana (lunes a domingo) manda sobre los días habituales
+function lunesDe(iso){
+  const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  return fechaISO(d);
+}
+function tocaFecha(p, fecha){
+  const iso = fechaISO(fecha), semana = lunesDe(iso);
+  const c = (APP.cambios||[]).find(x => x.prov === p.Nombre && lunesDe(x.pedido) === semana);
+  return c ? c.pedido === iso : proveedorTocaDia(p, DIAS_SEM[fecha.getDay()]);
+}
+function diaCorto(iso){
+  const d = new Date(iso + 'T12:00:00');
+  return WA_DIAS[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth()+1);
+}
+function bloqueRecogidas(hoy, man){
+  return (APP.cambios||[]).filter(c => c.recoge === hoy || c.recoge === man).map(c =>
+    `<div class="pr-espera"><div>📦 <b>${esc(c.prov)}</b> — ${c.recoge === hoy ? 'Hoy' : 'Mañana'} recogen el pedido</div></div>`).join('');
+}
+let _cd = '';
+function abrirCambioDia(prov){
+  _cd = prov;
+  document.getElementById('cd-titulo').textContent = 'Cambiar día: ' + prov;
+  const pedido = document.getElementById('cd-pedido'), recoge = document.getElementById('cd-recoge');
+  pedido.min = recoge.min = fechaISO(new Date());
+  pedido.value = recoge.value = '';
+  document.getElementById('cd-hora').value = '09:00';
+  document.getElementById('cd-ok').disabled = false;
+  document.getElementById('modal-cambio-dia').classList.add('show');
+}
+function guardarCambioDia(btn){
+  const pedido = document.getElementById('cd-pedido').value, recoge = document.getElementById('cd-recoge').value;
+  if (!pedido){ showToast('Pon el día en que se hace el pedido'); return; }
+  if (recoge && recoge < pedido){ showToast('No pueden recoger antes del día del pedido'); return; }
+  btn.disabled = true;
+  google.script.run
+    .withSuccessHandler(r => {
+      if (!r || !r.ok){ btn.disabled = false; showToast((r && r.msg) || 'No se pudo guardar', 5000); return; }
+      cerrarModal('modal-cambio-dia');
+      _pintarCambios(r);
+      showToast(_cd + ': esta vez el ' + diaCorto(pedido), 4000);
+    })
+    .withFailureHandler(e => { btn.disabled = false; showToast('Error: ' + e.message, 5000); })
+    .cambiarDiaSemana(_cd, pedido, recoge, document.getElementById('cd-hora').value || '09:00');
+}
+function quitarCambio(prov, pedido, btn){
+  btn.disabled = true;
+  google.script.run
+    .withSuccessHandler(r => { _pintarCambios(r); showToast('Vuelve a sus días de siempre'); })
+    .withFailureHandler(e => { btn.disabled = false; showToast('Error: ' + e.message, 5000); })
+    .quitarCambioDia(prov, pedido);
+}
+function _pintarCambios(r){
+  APP.cambios = (r && r.cambios) || [];
+  if (r && r.avisos){ APP.avisos = r.avisos; renderAvisos(); }
+  renderHoy(); renderProveedores(); renderAlertaBanner(); guardarCache();
+}
 function estadoDia(prov, iso){
   const e = (APP.skips||{})[prov+'||'+iso];
   if (!e) return null;
@@ -1893,8 +1970,8 @@ function renderProvSel(){
 function renderAlertaBanner(){
   const hoy = new Date(), man = new Date(hoy); man.setDate(hoy.getDate()+1);
   const dHoy = DIAS_SEM[hoy.getDay()], dMan = DIAS_SEM[man.getDay()];
-  const ph = (APP.proveedores||[]).filter(p => proveedorTocaDia(p, dHoy));
-  const pm = (APP.proveedores||[]).filter(p => proveedorTocaDia(p, dMan));
+  const ph = (APP.proveedores||[]).filter(p => tocaFecha(p, hoy));
+  const pm = (APP.proveedores||[]).filter(p => tocaFecha(p, man));
   const el = document.getElementById('alerta-banner');
   if (!ph.length && !pm.length){ el.classList.remove('show'); return; }
   const isoH = fechaISO(hoy), isoM = fechaISO(man);
@@ -2019,15 +2096,15 @@ function renderHoy(){
   const listosDe = n => (APP.listos||[]).filter(b => b.Proveedor === n);
   const borrsDe  = n => (APP.borradores||[]).filter(b => b.Proveedor === n);
 
-  const provHoy = provs.filter(p => proveedorTocaDia(p, dHoy));
-  const provMan = provs.filter(p => proveedorTocaDia(p, dMan));
+  const provHoy = provs.filter(p => tocaFecha(p, hoy));
+  const provMan = provs.filter(p => tocaFecha(p, man));
   const tocaHoy = n => provHoy.some(p => p.Nombre === n);
 
   // Lo preparado va primero: es lo que puedes enviar ya
   const conListos = [];
   (APP.listos||[]).forEach(b => { if (conListos.indexOf(b.Proveedor) === -1) conListos.push(b.Proveedor); });
 
-  let html = avisoFallosWhatsApp() + bloquePresupuestos();
+  let html = avisoFallosWhatsApp() + bloqueRecogidas(isoHoy, isoMan) + bloquePresupuestos();
   if (conListos.length){
     html += seccionTitulo('Listos para pedir','preparados, se pueden enviar ya',conListos.length,'');
     html += conListos.map(n => {
@@ -2121,13 +2198,7 @@ function bloquePedido(pref, prov, local, listos, borrs, varios){
         <div class="nota-estado" id="nota-estado-${k}"></div>
       </div>`
     + bloqueTotales(borrs, prov+'||'+local)
-    + (vieneAlLocal(prov)
-      ? `<button class="btn btn-success btn-block dejar-local-btn"
-          onclick="dejarParaCuandoVenga('${pj}','${lj}','${k}',this)">Dejar para cuando venga</button>`
-        + (telefonoDe(prov) ? `<button class="btn btn-wa btn-block enviar-local-wa-btn"
-          onclick="abrirEnviarPedido('${pj}','${lj}','${k}')">Enviar por WhatsApp</button>` : '')
-      : `<button class="btn btn-success btn-block enviar-pedido-btn"
-          onclick="abrirEnviarPedido('${pj}','${lj}','${k}')">${telefonoDe(prov) ? 'Enviar pedido' : 'Marcar como pedido'}</button>`)
+    + botonesEnvio(prov, pj, lj, k)
     + `<button class="btn btn-outline btn-block presu-btn"
           onclick="abrirPresupuesto('${pj}','${lj}')">Pedir presupuesto</button>`
     + (revisionTel() ? `<button class="btn btn-outline btn-block revision-btn"
@@ -2181,6 +2252,7 @@ function tarjetaProveedor(p, listos, borradores, iso, esHoy, avisoDia){
   const nota = p.Notas_Proveedor
     ? `<div class="hoy-nota-prov"><span class="nota-ico">📌</span><span>${esc(p.Notas_Proveedor)}</span></div>` : '';
   const estado = estadoDia(prov, iso);
+  if ((APP.cambios||[]).some(c => c.prov === prov && c.pedido === iso)) avisoDia = 'Cambiado esta semana';
 
   let cuerpo = '';
   if (estado){
@@ -2224,7 +2296,7 @@ function tarjetaProveedor(p, listos, borradores, iso, esHoy, avisoDia){
       </div>
     </div>
     ${estado?'':limBarra}${estado?'':nota}
-    <div class="hoy-body">${cuerpo}</div>
+    <div class="hoy-body">${cuerpo}${estado?'':`<button class="btn btn-outline btn-sm cambio-dia-btn" onclick="abrirCambioDia('${pj}')">Cambiar día esta semana</button>`}</div>
   </div>`;
 }
 
@@ -3383,7 +3455,11 @@ function renderProveedores(){
         <p>${esc(dias)}${dias?' · ':''}${esc(p.Frecuencia||'')}${nProd?' · '+nProd+' producto'+(nProd>1?'s':''):''}</p>
         ${p.Info_Contacto?`<p>${esc(p.Info_Contacto)}</p>`:''}
         ${p.Notas_Proveedor?`<div class="prov-nota">${esc(p.Notas_Proveedor)}</div>`:''}
+        ${(APP.cambios||[]).filter(c => c.prov === p.Nombre && (c.recoge || c.pedido) >= fechaISO(new Date())).map(c =>
+          `<p>📅 Pedido el ${esc(diaCorto(c.pedido))}${c.recoge?', recogen el '+esc(diaCorto(c.recoge)):''}
+           <button class="btn-ghost" onclick="quitarCambio('${js(p.Nombre)}','${js(c.pedido)}',this)">Quitar</button></p>`).join('')}
       </div>
+      <button class="btn-ghost cambio-dia-btn" onclick="abrirCambioDia('${js(p.Nombre)}')">Cambiar día</button>
       <button class="btn-ghost" onclick='abrirModalProv(${pj})'>Editar</button>
       <button class="btn-ghost" style="color:var(--rd)" onclick="elimProv('${js(p.ID_Proveedor)}',this)">Eliminar</button>
     </div>`;
@@ -4580,6 +4656,16 @@ function epRevision(btn){
   const e = _ep;
   cerrarModal('modal-enviar-pedido');
   enviarARevision(e.prov, e.local, e.k, null);
+}
+// Con teléfono se ofrecen las dos formas; primero la habitual del proveedor
+function botonesEnvio(prov, pj, lj, k){
+  const local = vieneAlLocal(prov), tel = !!telefonoDe(prov);
+  const dejar = `<button class="btn ${local?'btn-success':'btn-outline'} btn-block dejar-local-btn"
+    onclick="dejarParaCuandoVenga('${pj}','${lj}','${k}',this)">Dejar para cuando venga</button>`;
+  if (local) return dejar + (tel ? `<button class="btn btn-wa btn-block enviar-local-wa-btn"
+    onclick="abrirEnviarPedido('${pj}','${lj}','${k}')">Enviar por WhatsApp</button>` : '');
+  return `<button class="btn btn-success btn-block enviar-pedido-btn"
+    onclick="abrirEnviarPedido('${pj}','${lj}','${k}')">${tel ? 'Enviar pedido' : 'Marcar como pedido'}</button>` + (tel ? dejar : '');
 }
 function vieneAlLocal(prov){
   const p = (APP.proveedores||[]).find(x => x.Nombre === prov);
